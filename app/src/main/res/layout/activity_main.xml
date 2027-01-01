@@ -20,7 +20,7 @@
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
-            android:text="🎤 Nhạc Sống Karaoke TV"
+            android:text="🎤 Luc Binh Tim Karaoke"
             android:textColor="#FFE2E8F0"
             android:textSize="14sp"
             android:textStyle="bold" />
