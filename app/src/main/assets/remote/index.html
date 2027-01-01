@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Nhạc Sống Karaoke Remote</title>
+  <style>
+    :root {
+      --bg: #0b0f19; --card: #151c2c; --red: #ef4444; --gold: #facc15;
+      --text: #f8fafc; --muted: #94a3b8; --border: #26314d;
+    }
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); padding: 12px; padding-bottom: 50px; }
+    .header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
+    .role-badge { padding: 5px 10px; border-radius: 999px; font-size: 0.78rem; font-weight: 800; background: #1e293b; color: #38bdf8; }
+    .role-badge.host { background: #422006; color: var(--gold); border: 1px solid #a16207; }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 12px; margin-bottom: 12px; }
+    .row { display: flex; gap: 8px; align-items: center; }
+    input {
+      width: 100%; background: #090d16; border: 1px solid var(--border); color: var(--text);
+      border-radius: 10px; padding: 10px 12px; font-size: 0.92rem;
+    }
+    button {
+      background: #1e293b; color: #fff; border: 1px solid var(--border);
+      border-radius: 10px; padding: 9px 12px; font-weight: 700; cursor: pointer;
+    }
+    button.primary { background: linear-gradient(135deg, #ef4444, #ec4899); border: none; }
+    button.small { padding: 6px 10px; font-size: 0.78rem; }
+    .controls { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 10px; }
+    .tabs { display: flex; gap: 8px; margin-bottom: 10px; }
+    .tab { flex: 1; text-align: center; padding: 10px; border-radius: 10px; background: var(--card); border: 1px solid var(--border); font-weight: 700; font-size: 0.85rem; }
+    .tab.active { background: #dc2626; border-color: #ef4444; }
+    .song-item { display: flex; gap: 10px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--border); }
+    .song-item:last-child { border-bottom: none; }
+    .thumb { width: 72px; height: 48px; object-fit: cover; border-radius: 6px; background: #090d16; }
+    .info { flex: 1; min-width: 0; }
+    .title { font-weight: 700; font-size: 0.88rem; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+    .sub { font-size: 0.75rem; color: var(--muted); margin-top: 2px; }
+    .toast { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); background: #22c55e; color: #052e16; font-weight: 800; padding: 8px 16px; border-radius: 999px; display: none; z-index: 99; }
+    .modal { position: fixed; inset: 0; background: rgba(0,0,0,0.8); display: none; align-items: center; justify-content: center; z-index: 50; padding: 20px; }
+    .modal-box { background: var(--card); border-radius: 16px; padding: 20px; text-align: center; max-width: 320px; width: 100%; }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <div style="font-weight:900; font-size:1.1rem;">🎤 Phòng <span id="roomCode">----</span></div>
+    <div class="role-badge" id="roleBadge">Đang kết nối...</div>
+  </div>
+
+  <div class="card">
+    <div style="font-weight:800; font-size:0.98rem;" id="nowTitle">Chưa có bài đang phát</div>
+    <div style="font-size:0.8rem; color:var(--muted); margin-top:2px;" id="nowSub">Tìm bài hát bên dưới để chọn bài</div>
+    <div class="controls" id="hostControls" style="display:none;">
+      <button class="primary" onclick="ctrl('playPause')">⏯ Phát/Dừng</button>
+      <button onclick="ctrl('replay')">🔁 Hát lại</button>
+      <button onclick="ctrl('next')">⏭ Qua bài</button>
+      <button onclick="openGuestQr()" style="grid-column: span 3;">📲 Hiện mã QR mời bạn bè chọn bài</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <input id="guestName" placeholder="Tên của bạn (VD: Anh Tuấn)" />
+  </div>
+
+  <div class="tabs">
+    <div class="tab active" id="tabSearch" onclick="switchTab('search')">🔍 Tìm YouTube</div>
+    <div class="tab" id="tabQueue" onclick="switchTab('queue')">🎶 Hàng chờ (<span id="qCount">0</span>)</div>
+    <div class="tab" id="tabLocal" onclick="switchTab('local')">💾 USB / Máy</div>
+  </div>
+
+  <div class="card" id="paneSearch">
+    <div class="row" style="margin-bottom:10px;">
+      <input id="searchBox" placeholder="Nhập tên bài hát (VD: Đắp mộ cuộc tình)..." onkeydown="if(event.key==='Enter') doSearch()" />
+      <button class="primary" onclick="doSearch()">Tìm</button>
+    </div>
+    <div id="searchResults"><div style="color:var(--muted); font-size:0.85rem;">Nhập tên bài hát hoặc dán link YouTube rồi bấm Tìm.</div></div>
+  </div>
+
+  <div class="card" id="paneQueue" style="display:none;">
+    <div id="queueList"></div>
+  </div>
+
+  <div class="card" id="paneLocal" style="display:none;">
+    <div id="localList"></div>
+  </div>
+
+  <div class="modal" id="guestModal" onclick="this.style.display='none'">
+    <div class="modal-box" onclick="event.stopPropagation()">
+      <h3 style="margin:0 0 10px;">Quét QR để chọn bài</h3>
+      <img id="guestQrImg" style="width:220px; height:220px; background:#fff; padding:8px; border-radius:12px;" />
+      <div id="guestLinkText" style="font-size:0.75rem; color:#38bdf8; margin:10px 0; word-break:break-all;"></div>
+      <button class="primary" onclick="document.getElementById('guestModal').style.display='none'" style="width:100%;">Đóng</button>
+    </div>
+  </div>
+
+  <div class="toast" id="toast">Đã thêm bài hát!</div>
+
+  <script>
+    const params = new URLSearchParams(location.search);
+    const room = params.get('room') || '';
+    const requestedRole = params.get('role') || 'guest';
+    let clientId = localStorage.getItem('kara_client_id');
+    if (!clientId) {
+      clientId = Math.random().toString(36).slice(2) + Date.now();
+      localStorage.setItem('kara_client_id', clientId);
+    }
+
+    let myRole = 'guest';
+    let appState = { queue: [], localSongs: [] };
+    let searchResultsCache = [];
+
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg; el.style.display = 'block';
+      setTimeout(() => { el.style.display = 'none'; }, 1800);
+    }
+
+    function switchTab(t) {
+      document.getElementById('tabSearch').classList.toggle('active', t === 'search');
+      document.getElementById('tabQueue').classList.toggle('active', t === 'queue');
+      document.getElementById('tabLocal').classList.toggle('active', t === 'local');
+      document.getElementById('paneSearch').style.display = t === 'search' ? 'block' : 'none';
+      document.getElementById('paneQueue').style.display = t === 'queue' ? 'block' : 'none';
+      document.getElementById('paneLocal').style.display = t === 'local' ? 'block' : 'none';
+    }
+
+    async function joinRoom() {
+      const res = await fetch('/api/join', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ room, role: requestedRole, clientId })
+      });
+      const data = await res.json();
+      if (data.ok) {
+        myRole = data.role;
+        const badge = document.getElementById('roleBadge');
+        if (myRole === 'host') {
+          badge.textContent = '👑 Chủ phòng';
+          badge.classList.add('host');
+          document.getElementById('hostControls').style.display = 'grid';
+          document.getElementById('guestName').value = localStorage.getItem('kara_name') || 'Chủ phòng';
+        } else {
+          badge.textContent = '🎤 Khách';
+          document.getElementById('guestName').value = localStorage.getItem('kara_name') || 'Khách';
+        }
+      } else {
+        document.getElementById('roleBadge').textContent = data.error || 'Sai phòng';
+      }
+    }
+
+    async function fetchState() {
+      try {
+        const res = await fetch('/api/state');
+        appState = await res.json();
+        document.getElementById('roomCode').textContent = appState.roomCode;
+        document.getElementById('qCount').textContent = appState.queue.length;
+        if (appState.currentItem) {
+          document.getElementById('nowTitle').textContent = appState.currentItem.song.title;
+          document.getElementById('nowSub').textContent = `Thêm bởi: ${appState.currentItem.addedBy}`;
+        } else {
+          document.getElementById('nowTitle').textContent = 'Chưa có bài đang phát';
+          document.getElementById('nowSub').textContent = 'Tìm bài hát bên dưới để chọn bài';
+        }
+        renderQueue();
+        renderLocal();
+      } catch (_) {}
+    }
+
+    async function doSearch() {
+      const q = document.getElementById('searchBox').value.trim();
+      if (!q) return;
+      const root = document.getElementById('searchResults');
+      root.innerHTML = '<div style="color:var(--muted);">Đang tìm kiếm YouTube Karaoke...</div>';
+      const res = await fetch('/api/search?q=' + encodeURIComponent(q));
+      const data = await res.json();
+      searchResultsCache = data.results || [];
+      if (searchResultsCache.length === 0) {
+        root.innerHTML = '<div style="color:var(--muted);">Không tìm thấy kết quả. Thử từ khóa khác hoặc dán link YouTube.</div>';
+        return;
+      }
+      root.innerHTML = searchResultsCache.map((s, i) => `
+        <div class="song-item">
+          <img class="thumb" src="${s.thumbnail}" />
+          <div class="info">
+            <div class="title">${esc(s.title)}</div>
+            <div class="sub">${esc(s.artist)} ${s.duration ? '• ' + esc(s.duration) : ''}</div>
+          </div>
+          <div style="display:flex; flex-direction:column; gap:4px;">
+            <button class="primary small" onclick="addSong(searchResultsCache[${i}], false)">+ Chọn</button>
+            ${myRole === 'host' ? `<button class="small" onclick="addSong(searchResultsCache[${i}], true)">⬆ Ưu tiên</button>` : ''}
+          </div>
+        </div>
+      `).join('');
+    }
+
+    async function addSong(song, prioritize) {
+      const name = document.getElementById('guestName').value.trim() || (myRole === 'host' ? 'Chủ phòng' : 'Khách');
+      localStorage.setItem('kara_name', name);
+      await fetch('/api/queue/add', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ song, addedBy: name, prioritize })
+      });
+      showToast(prioritize ? 'Đã ưu tiên lên đầu!' : 'Đã thêm vào hàng chờ!');
+      fetchState();
+    }
+
+    function renderQueue() {
+      const root = document.getElementById('queueList');
+      if (appState.queue.length === 0) {
+        root.innerHTML = '<div style="color:var(--muted); padding:8px 0;">Hàng chờ đang trống.</div>';
+        return;
+      }
+      root.innerHTML = appState.queue.map((q, idx) => `
+        <div class="song-item">
+          <div class="info">
+            <div class="title">${idx + 1}. ${esc(q.song.title)}</div>
+            <div class="sub">Thêm bởi: ${esc(q.addedBy)} • ${esc(q.song.sourceLabel)}</div>
+          </div>
+          ${myRole === 'host' ? `
+            <div style="display:flex; gap:6px;">
+              <button class="small" onclick="prioritize('${q.queueId}')">⬆</button>
+              <button class="small" onclick="removeQ('${q.queueId}')">✕</button>
+            </div>
+          ` : ''}
+        </div>
+      `).join('');
+    }
+
+    function renderLocal() {
+      const root = document.getElementById('localList');
+      if (!appState.localSongs || appState.localSongs.length === 0) {
+        root.innerHTML = '<div style="color:var(--muted);">Chưa tìm thấy nhạc trên USB / bộ nhớ máy.</div>';
+        return;
+      }
+      root.innerHTML = appState.localSongs.map((s, i) => `
+        <div class="song-item">
+          <div class="info">
+            <div class="title">${esc(s.title)}</div>
+            <div class="sub">${esc(s.sourceLabel)}</div>
+          </div>
+          <button class="primary small" onclick="addSong(appState.localSongs[${i}], false)">+ Chọn</button>
+        </div>
+      `).join('');
+    }
+
+    async function prioritize(queueId) {
+      await fetch('/api/queue/prioritize', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ queueId }) });
+      fetchState();
+    }
+    async function removeQ(queueId) {
+      await fetch('/api/queue/remove', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ queueId }) });
+      fetchState();
+    }
+    async function ctrl(action) {
+      await fetch('/api/control', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action }) });
+      fetchState();
+    }
+    function openGuestQr() {
+      document.getElementById('guestQrImg').src = '/api/qr?text=' + encodeURIComponent(appState.guestUrl);
+      document.getElementById('guestLinkText').textContent = appState.guestUrl;
+      document.getElementById('guestModal').style.display = 'flex';
+    }
+    function esc(s) { return (s || '').replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' })[m]); }
+
+    joinRoom();
+    fetchState();
+    setInterval(fetchState, 2000);
+  </script>
+</body>
+</html>
