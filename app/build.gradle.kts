@@ -5,7 +5,7 @@ plugins {
 
 android {
     namespace = "com.nhacsong.karaoke"
-    compileSdk = 33
+    compileSdk = 34
 
     defaultConfig {
         applicationId = "com.nhacsong.karaoke"
